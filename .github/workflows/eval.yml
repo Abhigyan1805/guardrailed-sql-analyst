@@ -4,16 +4,14 @@ on:
     paths: ['lib/**', 'db/**', 'eval/**', 'scripts/**']
   pull_request:
     paths: ['lib/**', 'db/**', 'eval/**', 'scripts/**']
-  schedule: [{ cron: '0 6 * * *' }]
   workflow_dispatch:
 
 # PR/push gates stay deterministic and cheap: unit tests, gold validation,
 # dev x templates, and the real-Postgres security suite. Held-out and paraphrase
 # never run on a PR (R2): that is how a held-out set quietly becomes a second dev
-# set. The full matrix runs nightly.
+# set. The full matrix runs on manual dispatch.
 jobs:
   eval:
-    if: github.event_name != 'schedule'
     runs-on: ubuntu-latest
     services:
       postgres:
@@ -42,7 +40,7 @@ jobs:
       - run: npx tsx scripts/validate-golds.ts
       # Regression gate: dev x templates (deterministic, no model credentials).
       # --strict applies the per-engine latency ceiling and the dev/templates
-      # accuracy floor; heldout/paraphrase stay nightly/manual (R2).
+      # accuracy floor; heldout/paraphrase stay manual-dispatch only (R2).
       - run: npx tsx eval/runner.ts --set dev --engine templates --strict
       # Security suite runs against real Postgres: PGlite silently ignores
       # statement_timeout and cannot exercise filesystem/network exposure.
@@ -71,13 +69,13 @@ jobs:
             eval/security-results.json
             eval/ablation-results.json
 
-  # Nightly LLM evaluation through the app's own Gemini provider (GOOGLE_API_KEY
-  # repository secret). A scheduled run without the key FAILS loudly: a green
-  # nightly must mean the model was actually measured. The Gemini result is
+  # On-demand (manual dispatch) LLM evaluation through the app's own Gemini provider (GOOGLE_API_KEY
+  # repository secret). A run without the key FAILS loudly: a green
+  # run must mean the model was actually measured. The Gemini result is
   # a separate, labelled artifact (eval/GEMINI.md, eval/reports/gemini/); it never
   # overwrites the published DeepSeek headline numbers in eval/REPORT.md.
   nightly:
-    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -103,7 +101,7 @@ jobs:
         run: npx tsx eval/runner.ts --matrix --strict
       # Optional alternative: refresh the published DeepSeek matrix via opencode.
       # Runs only when OPENCODE_AUTH_JSON is set; its absence is not a failure
-      # because the Gemini step above is the required nightly check.
+      # because the Gemini step above is the required check.
       - name: Optional opencode matrix (published DeepSeek numbers)
         if: env.OPENCODE_AUTH_JSON != ''
         run: |
